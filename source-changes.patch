@@ -52,6 +52,230 @@ index 0fcd23e..02a9139 100644
            >
              <Link to={navlink.route} className={css.navlink}>
                {navlink.name}
+diff --git a/src/components/universal/BookingFormWithStripe/booking-form.module.scss b/src/components/universal/BookingFormWithStripe/booking-form.module.scss
+index 4e133bc..1e9bb1c 100644
+--- a/src/components/universal/BookingFormWithStripe/booking-form.module.scss
++++ b/src/components/universal/BookingFormWithStripe/booking-form.module.scss
+@@ -59,7 +59,7 @@
+   text-align: center;
+   padding: 20px;
+   box-sizing: border-box;
+-  background: #FAD116;
++  background: #fad116;
+ }
+ 
+ .stripeContainer {
+diff --git a/src/components/universal/BookingFormWithStripe/index.jsx b/src/components/universal/BookingFormWithStripe/index.jsx
+index 84db8bf..0abd362 100644
+--- a/src/components/universal/BookingFormWithStripe/index.jsx
++++ b/src/components/universal/BookingFormWithStripe/index.jsx
+@@ -2,14 +2,15 @@ import React from 'react';
+ import FormTypeOne from './pieces/FormTypeOne';
+ import { startCheckout } from '../../../helpers/checkout';
+ import { toast } from 'react-toastify';
++import { OFF_SEASON, getDepartureTimes } from '../../../helpers/departure-times';
+ import FormTypeTwo from './pieces/FormTypeTwo';
+ import FormTypeThree from './pieces/FormTypeThree';
+ 
+-const getFormType = ({ type, handleForm, startPassengersPrice }) => {
++const getFormType = ({ type, tourName, handleForm, startPassengersPrice }) => {
+   const piece = {
+-    1: <FormTypeOne handleForm={handleForm} startPassengersPrice={startPassengersPrice} />,
+-    2: <FormTypeTwo handleForm={handleForm} startPassengersPrice={startPassengersPrice} />,
+-    3: <FormTypeThree handleForm={handleForm} startPassengersPrice={startPassengersPrice} />,
++    1: <FormTypeOne tourName={tourName} handleForm={handleForm} startPassengersPrice={startPassengersPrice} />,
++    2: <FormTypeTwo tourName={tourName} handleForm={handleForm} startPassengersPrice={startPassengersPrice} />,
++    3: <FormTypeThree tourName={tourName} handleForm={handleForm} startPassengersPrice={startPassengersPrice} />,
+   };
+ 
+   return piece[type];
+@@ -17,14 +18,20 @@ const getFormType = ({ type, handleForm, startPassengersPrice }) => {
+ 
+ const BookingForm = ({ type = 1, tourName = '', startPassengersPrice }) => {
+   const handleForm = async (values) => {
++    const times = getDepartureTimes(tourName, new Date(values.departureDate));
++    if (!times.length) {
++      toast.error(OFF_SEASON);
++      return;
++    }
++    const departureTime = times.length > 1 ? values.departureTime : times[0];
+     try {
+-      await startCheckout({ ...values, tourName });
++      await startCheckout({ ...values, departureTime, tourName });
+     } catch (error) {
+       toast.error(error.message);
+     }
+   };
+ 
+-  return getFormType({ type, handleForm, startPassengersPrice });
++  return getFormType({ type, tourName, handleForm, startPassengersPrice });
+ };
+ 
+ export default BookingForm;
+diff --git a/src/components/universal/BookingFormWithStripe/pieces/FormTypeOne/index.jsx b/src/components/universal/BookingFormWithStripe/pieces/FormTypeOne/index.jsx
+index cd4585c..91b8f13 100644
+--- a/src/components/universal/BookingFormWithStripe/pieces/FormTypeOne/index.jsx
++++ b/src/components/universal/BookingFormWithStripe/pieces/FormTypeOne/index.jsx
+@@ -4,25 +4,15 @@ import css from '../../booking-form.module.scss';
+ import Button from '../../../Button';
+ import { useForm } from 'react-hook-form';
+ import InputField from '../../../InputField';
+-import { IconDarkClock, IconEmail, IconUser } from '../../../../../assets/icons';
++import { IconEmail, IconUser } from '../../../../../assets/icons';
+ import Select from '../../../Select';
+ import DIAL_NUMBERS from '../../../../../json/dial-numbers.json';
+ import currencyFormatterHelper from '../../../../../helpers/currency-formater';
+ import InputNumberField from '../../../InputNumberField';
+ import DatePicker from '../../../DatePicker';
++import DepartureTime from '../../../DepartureTime';
+ 
+-const DEPARTURE_TIME = [
+-  {
+-    value: '09:30',
+-    name: '09:30',
+-  },
+-  {
+-    value: '14:30',
+-    name: '14:30',
+-  },
+-];
+-
+-const FormTypeOne = ({ className, handleForm, startPassengersPrice = 110.0 }) => {
++const FormTypeOne = ({ tourName, className, handleForm, startPassengersPrice = 110.0 }) => {
+   // total price
+   const [passengersPrice, setPassengersPrice] = useState(startPassengersPrice);
+   const [totalPrice, setTotalPrice] = useState(1 * passengersPrice);
+@@ -87,15 +77,6 @@ const FormTypeOne = ({ className, handleForm, startPassengersPrice = 110.0 }) =>
+             validate: (value) => /^.{4,12}$/.test(value) || 'Mobile phone is too long or too short',
+           }}
+         />
+-        <Select
+-          errors={errors}
+-          icon={<IconDarkClock />}
+-          name="departureTime"
+-          register={register}
+-          options={DEPARTURE_TIME}
+-          setValue={setValue}
+-          placeholder="Departure time"
+-        />
+         <DatePicker
+           control={control}
+           errors={errors}
+@@ -104,6 +85,13 @@ const FormTypeOne = ({ className, handleForm, startPassengersPrice = 110.0 }) =>
+           register={register}
+           placeholder="Departure date"
+         />
++        <DepartureTime
++          tourName={tourName}
++          date={watch('departureDate')}
++          errors={errors}
++          register={register}
++          setValue={setValue}
++        />
+         <div className={css.passengers}>
+           <p className={css.passengersTitle}>PASSENGERS</p>
+           <div className={css.singleRow}>
+diff --git a/src/components/universal/BookingFormWithStripe/pieces/FormTypeThree/index.jsx b/src/components/universal/BookingFormWithStripe/pieces/FormTypeThree/index.jsx
+index c64c564..a3adefe 100644
+--- a/src/components/universal/BookingFormWithStripe/pieces/FormTypeThree/index.jsx
++++ b/src/components/universal/BookingFormWithStripe/pieces/FormTypeThree/index.jsx
+@@ -11,8 +11,9 @@ import { BOAT_PRICES, BOAT_OPTIONS } from '../../../../../utils/constants';
+ import currencyFormatterHelper from '../../../../../helpers/currency-formater';
+ import InputNumberField from '../../../InputNumberField';
+ import DatePicker from '../../../DatePicker';
++import DepartureTime from '../../../DepartureTime';
+ 
+-const FormTypeThree = ({ className, handleForm, startPassengersPrice = 110.0 }) => {
++const FormTypeThree = ({ tourName, className, handleForm, startPassengersPrice = 110.0 }) => {
+   // total price
+   const [passengersPrice, setPassengersPrice] = useState(startPassengersPrice);
+   const [totalPrice, setTotalPrice] = useState(1 * passengersPrice);
+@@ -103,6 +104,13 @@ const FormTypeThree = ({ className, handleForm, startPassengersPrice = 110.0 })
+           register={register}
+           placeholder="Departure date"
+         />
++        <DepartureTime
++          tourName={tourName}
++          date={watch('departureDate')}
++          errors={errors}
++          register={register}
++          setValue={setValue}
++        />
+         <div className={css.passengers}>
+           <p className={css.passengersTitle}>PASSENGERS</p>
+           <div className={css.singleRow}>
+diff --git a/src/components/universal/BookingFormWithStripe/pieces/FormTypeTwo/index.jsx b/src/components/universal/BookingFormWithStripe/pieces/FormTypeTwo/index.jsx
+index 618024f..40767cc 100644
+--- a/src/components/universal/BookingFormWithStripe/pieces/FormTypeTwo/index.jsx
++++ b/src/components/universal/BookingFormWithStripe/pieces/FormTypeTwo/index.jsx
+@@ -10,9 +10,10 @@ import DIAL_NUMBERS from '../../../../../json/dial-numbers.json';
+ import currencyFormatterHelper from '../../../../../helpers/currency-formater';
+ import InputNumberField from '../../../InputNumberField';
+ import DatePicker from '../../../DatePicker';
++import DepartureTime from '../../../DepartureTime';
+ import { toast } from 'react-toastify';
+ 
+-const FormTypeTwo = ({ className, handleForm, startPassengersPrice = 110.0 }) => {
++const FormTypeTwo = ({ tourName, className, handleForm, startPassengersPrice = 110.0 }) => {
+   const ADULTS_PRICE = startPassengersPrice;
+   const CHILDREN_0_3_PRICE = 0;
+   const CHILDREN_4_12_PRICE = startPassengersPrice / 2;
+@@ -101,6 +102,13 @@ const FormTypeTwo = ({ className, handleForm, startPassengersPrice = 110.0 }) =>
+           register={register}
+           placeholder="Departure date"
+         />
++        <DepartureTime
++          tourName={tourName}
++          date={watch('departureDate')}
++          errors={errors}
++          register={register}
++          setValue={setValue}
++        />
+ 
+         <div className={css.passengers}>
+           <p className={css.passengersTitle}>ADULTS (13-85 years)</p>
+diff --git a/src/components/universal/DepartureTime/index.jsx b/src/components/universal/DepartureTime/index.jsx
+new file mode 100644
+index 0000000..ede3861
+--- /dev/null
++++ b/src/components/universal/DepartureTime/index.jsx
+@@ -0,0 +1,36 @@
++import React from 'react';
++import Select from '../Select';
++import css from '../InputField/input-field.module.scss';
++import { IconDarkClock } from '../../../assets/icons';
++import { FIVE_ISLANDS_SCHEDULE, OFF_SEASON, getDepartureTimes, isSeasonal } from '../../../helpers/departure-times';
++
++const label = (tourName, date, times) => {
++  if (times.length) return `Departure time: ${times[0]}`;
++  return isSeasonal(tourName) && date ? OFF_SEASON : `Departure: ${FIVE_ISLANDS_SCHEDULE}`;
++};
++
++const DepartureTime = ({ tourName, date, errors, register, setValue }) => {
++  const times = getDepartureTimes(tourName, date);
++
++  if (times.length > 1)
++    return (
++      <Select
++        errors={errors}
++        icon={<IconDarkClock />}
++        name="departureTime"
++        register={register}
++        options={times.map((time) => ({ value: time, name: time }))}
++        setValue={setValue}
++        placeholder="Departure time"
++      />
++    );
++
++  return (
++    <div className={css.inputFieldWrapper}>
++      <IconDarkClock />
++      <span style={{ fontSize: 14, lineHeight: '150%', color: '#6B7280' }}>{label(tourName, date, times)}</span>
++    </div>
++  );
++};
++
++export default DepartureTime;
 diff --git a/src/helpers/checkout.js b/src/helpers/checkout.js
 index ed46446..7950f58 100644
 --- a/src/helpers/checkout.js
@@ -108,3 +332,40 @@ index ed46446..7950f58 100644
 +    // Keep session_id in the address so a reload can check again.
 +  }
  }
+diff --git a/src/helpers/departure-times.js b/src/helpers/departure-times.js
+new file mode 100644
+index 0000000..a5dc0af
+--- /dev/null
++++ b/src/helpers/departure-times.js
+@@ -0,0 +1,31 @@
++// Departure times per tour. Keep in sync with worker.js.
++const FIVE_ISLANDS = [
++  'BLUE CAVE & 5 ISLANDS TOUR',
++  'BUDGET FIVE ISLANDS TOUR',
++  'STANDARD FIVE ISLANDS TOUR',
++  'DELUXE FIVE ISLANDS TOUR',
++];
++
++const FIXED = {
++  'HVAR AND BOL TOUR WITH PAKLENI ISLANDS': ['08:30'],
++  '3 ISLANDS HALF DAY TOUR: TROGIR, BLUE LAGOON, ČIOVO': ['09:30', '14:30'],
++  '3 ISLANDS TOUR: SHIPWRECK, BLUE LAGOON, MASLINICA': ['09:30'],
++};
++
++// Five islands: 07:30 from 16.06. to 31.08., 08:00 from 01.04. to 15.06. and 01.09. to 31.10.
++const fiveIslandsTimes = (date) => {
++  const day = (date.getMonth() + 1) * 100 + date.getDate();
++  if (day >= 616 && day <= 831) return ['07:30'];
++  if (day >= 401 && day <= 1031) return ['08:00'];
++  return [];
++};
++
++export const FIVE_ISLANDS_SCHEDULE = '07:30 (16 Jun - 31 Aug), 08:00 (Apr - 15 Jun, Sep - Oct)';
++export const OFF_SEASON = 'This tour runs from 1 April to 31 October.';
++
++export const isSeasonal = (tourName) => FIVE_ISLANDS.includes(tourName);
++
++export const getDepartureTimes = (tourName, date) => {
++  if (!isSeasonal(tourName)) return FIXED[tourName] || [];
++  return date ? fiveIslandsTimes(date) : [];
++};

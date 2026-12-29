@@ -12,6 +12,20 @@ const TOURS = {
   'STANDARD FIVE ISLANDS TOUR': [120, 1],
   'DELUXE FIVE ISLANDS TOUR': [130, 1],
 };
+// Departure times. Keep in sync with the website (src/helpers/departure-times.js).
+const FIXED_TIMES = {
+  'HVAR AND BOL TOUR WITH PAKLENI ISLANDS': ['08:30'],
+  '3 ISLANDS HALF DAY TOUR: TROGIR, BLUE LAGOON, ČIOVO': ['09:30', '14:30'],
+  '3 ISLANDS TOUR: SHIPWRECK, BLUE LAGOON, MASLINICA': ['09:30'],
+};
+// Every other tour is a five islands tour: 07:30 from 16.06. to 31.08., 08:00 in the rest of April to October.
+const departureTimes = (tour, date) => {
+  if (FIXED_TIMES[tour]) return FIXED_TIMES[tour];
+  const day = date.slice(5);
+  if (day >= '06-16' && day <= '08-31') return ['07:30'];
+  if (day >= '04-01' && day <= '10-31') return ['08:00'];
+  return [];
+};
 const BOATS = { 'Budget option': 0, 'Standard option': 10, 'Deluxe option': 20 };
 
 class BadRequest extends Error {}
@@ -54,7 +68,10 @@ async function checkout(d, env, site) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zagreb' }).format(new Date());
   const date = d.departureDate;
   need(/^\d{4}-\d{2}-\d{2}$/.test(date) && date >= today, 'Choose a valid departure date.');
-  const time = ['09:30', '14:30'].includes(d.departureTime) ? d.departureTime : '';
+  const times = departureTimes(d.tourName, date);
+  need(times.length, 'This tour runs from 1 April to 31 October.');
+  const time = times.length === 1 ? times[0] : d.departureTime;
+  need(times.includes(time), 'Choose a departure time.');
 
   let pax;
   let total;
