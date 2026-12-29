@@ -1,3 +1,23 @@
+diff --git a/public/config.js b/public/config.js
+new file mode 100644
+index 0000000..37251ba
+--- /dev/null
++++ b/public/config.js
+@@ -0,0 +1,2 @@
++// Paste your Cloudflare Worker address between the quotes, e.g. 'https://exda-checkout.yourname.workers.dev'
++window.EXDA_API_URL = '';
+diff --git a/public/index.html b/public/index.html
+index f3a2f1f..62dd47f 100644
+--- a/public/index.html
++++ b/public/index.html
+@@ -25,6 +25,7 @@
+       Learn how to configure a non-root public URL by running `npm run build`.
+     -->
+     <title>Excursion Dalmatia</title>
++    <script src="%PUBLIC_URL%/config.js"></script>
+   </head>
+   <body>
+     <noscript>You need to enable JavaScript to run this app.</noscript>
 diff --git a/src/app/index.js b/src/app/index.js
 index f8c0c07..21e6e24 100644
 --- a/src/app/index.js
@@ -33,12 +53,58 @@ index 0fcd23e..02a9139 100644
              <Link to={navlink.route} className={css.navlink}>
                {navlink.name}
 diff --git a/src/helpers/checkout.js b/src/helpers/checkout.js
-index ed46446..7e69fa3 100644
+index ed46446..7950f58 100644
 --- a/src/helpers/checkout.js
 +++ b/src/helpers/checkout.js
-@@ -1,4 +1,4 @@
+@@ -1,22 +1,38 @@
 -const API = 'http://localhost:8080';
-+const API = process.env.REACT_APP_API_URL || 'http://localhost:8080';
++const apiUrl = () => (window.EXDA_API_URL || process.env.REACT_APP_API_URL || '').replace(/\/+$/, '');
++
++const UNAVAILABLE = 'Online payment is not available right now. Please book via WhatsApp: +385 95 826 7981';
  
  export async function startCheckout(values) {
++  const API = apiUrl();
++  if (!API) throw new Error(UNAVAILABLE);
++
    const departureDate = new Date(values.departureDate).toLocaleDateString('en-CA');
+-  const response = await fetch(`${API}/api/checkout`, {
+-    method: 'POST',
+-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+-    body: JSON.stringify({ ...values, departureDate }),
+-  });
+-  const data = await response.json();
+-  if (!response.ok || !data.url) throw new Error(data.message || 'Payment could not be started.');
++  let response;
++  let data;
++  try {
++    response = await fetch(`${API}/api/checkout`, {
++      method: 'POST',
++      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
++      body: JSON.stringify({ ...values, departureDate }),
++    });
++    data = await response.json();
++  } catch (error) {
++    throw new Error(UNAVAILABLE);
++  }
++  if (!response.ok || !data.url) throw new Error(data.message || UNAVAILABLE);
+   window.location.assign(data.url);
+ }
+ 
+ export async function confirmReturn() {
+   const id = new URLSearchParams(window.location.search).get('session_id');
+-  if (!id) return;
+-  const response = await fetch(`${API}/api/checkout/${encodeURIComponent(id)}`);
+-  const data = await response.json();
+-  if (data.paid) window.alert('Payment received. Thank you for your booking!');
+-  window.history.replaceState({}, '', window.location.pathname);
++  const API = apiUrl();
++  if (!id || !API) return;
++  try {
++    const response = await fetch(`${API}/api/checkout/${encodeURIComponent(id)}`);
++    const data = await response.json();
++    if (data.paid) window.alert('Payment received. Thank you for your booking!');
++    window.history.replaceState({}, '', window.location.pathname);
++  } catch (error) {
++    // Keep session_id in the address so a reload can check again.
++  }
+ }
