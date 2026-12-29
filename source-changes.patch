@@ -1,0 +1,44 @@
+diff --git a/src/app/index.js b/src/app/index.js
+index f8c0c07..21e6e24 100644
+--- a/src/app/index.js
++++ b/src/app/index.js
+@@ -9,12 +9,12 @@ const App = () => {
+ 
+   if (windowSize.width >= 1025)
+     return (
+-      <Router>
++      <Router basename={process.env.PUBLIC_URL}>
+         <LayoutDesktop />
+       </Router>
+     );
+   return (
+-    <Router>
++    <Router basename={process.env.PUBLIC_URL}>
+       <LayoutMobile />
+     </Router>
+   );
+diff --git a/src/components/desktop/Header/index.jsx b/src/components/desktop/Header/index.jsx
+index 0fcd23e..02a9139 100644
+--- a/src/components/desktop/Header/index.jsx
++++ b/src/components/desktop/Header/index.jsx
+@@ -17,7 +17,9 @@ const Header = () => {
+         {NAVIGATION.header.map((navlink) => (
+           <li
+             key={navlink.route}
+-            className={classNames({ [css.activeLink]: window.location.pathname === navlink.route })}
++            className={classNames({
++              [css.activeLink]: window.location.pathname === process.env.PUBLIC_URL + navlink.route,
++            })}
+           >
+             <Link to={navlink.route} className={css.navlink}>
+               {navlink.name}
+diff --git a/src/helpers/checkout.js b/src/helpers/checkout.js
+index ed46446..7e69fa3 100644
+--- a/src/helpers/checkout.js
++++ b/src/helpers/checkout.js
+@@ -1,4 +1,4 @@
+-const API = 'http://localhost:8080';
++const API = process.env.REACT_APP_API_URL || 'http://localhost:8080';
+ 
+ export async function startCheckout(values) {
+   const departureDate = new Date(values.departureDate).toLocaleDateString('en-CA');
